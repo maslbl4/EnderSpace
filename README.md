@@ -1,19 +1,21 @@
 # EnderSpace
 
-> Менеджер внутренней памяти Creality Ender-3 V3 KE: файлы, время печати, граммы, удаление.
+> Internal storage manager for the Creality Ender-3 V3 KE: files, print time, filament weight, deletion.
 
 ![Platform](https://img.shields.io/badge/platform-Windows-blue)
 ![Wails](https://img.shields.io/badge/Wails-v3-purple)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
+[Русская версия](README.ru.md)
+
 ---
 
-## About (English)
+## About
 
 A desktop app (Go + WebView via [Wails v3](https://v3.wails.io)) for managing the internal
 storage of a Creality Ender-3 V3 KE printer:
 
-- Internal storage: used / free / total (8 GB eMMC, shared with firmware — values are
+- Internal storage: used / free / total (8 GB eMMC, shared with the firmware — values are
   estimates, with a separate estimated firmware/system line)
 - G-code file list: name, size, print time, filament in grams (parsed from the G-code header,
   with fallbacks), high-quality previews
@@ -30,206 +32,204 @@ right driver automatically on connect:
 
 No extra servers, a single self-contained Windows binary.
 
-Building, debugging and configuration docs are below (in Russian).
-
 ---
 
-## Почему EnderSpace?
+## Why EnderSpace?
 
-Веб-интерфейс принтера не показывает время печати и расход филамента по файлам, а удаление — по одному файлу, без подстраховки. EnderSpace — **один самодостаточный бинарник (Go + WebView)** без серверов и Docker.
+The printer's web UI doesn't show print time or filament usage per file, and deletion is one file at a time, with no safety net. EnderSpace is **a single self-contained binary (Go + WebView)** — no servers, no Docker.
 
-| | EnderSpace | Веб UI принтера |
+| | EnderSpace | Printer web UI |
 |---|---|---|
-| Время печати / граммы по файлу | **Да** (из заголовка G-кода) | Нет |
-| Массовое удаление | **Да**, с отчётом «удалено k из n» | По одному |
-| Последнее подключение | Запоминается в конфиге | Нет |
-| Зависимости | Go + WebView2 (есть в Win 11) | — |
+| Print time / grams per file | **Yes** (from the G-code header) | No |
+| Batch deletion | **Yes**, with a "deleted k of n" report | One at a time |
+| Last connection | Remembered in config | No |
+| Dependencies | Go + WebView2 (bundled with Win 11) | — |
 
-**Работает с двумя ОС принтера**: Creality OS (стоковая прошивка, HTTP :80 + WS :9999 — протокол задокументирован в [`docs/api-contract.md`](docs/api-contract.md)) и NebulaOS (Klipper + Moonraker, порт 7125). Драйвер определяется автоматически при подключении.
-
----
-
-## Возможности
-
-**Подключение**
-- Ручной IP (запоминается в `config.json`)
-- Creality OS (стоковая прошивка) и NebulaOS (Klipper + Moonraker) — драйвер выбирается автоматически
-
-**Память**
-- Занято / свободно / всего для 8 GB eMMC (оценка «≈» — память общая с прошивкой)
-- Занято = сумма размеров файлов
-- Система (прошивка + системные файлы) — отдельной строкой, оценка
-  (`systemBytes` в конфиге, дефолт 512 МБ; принтер реальный объём не отдаёт)
-
-**Файлы**
-- Имя, размер, время печати, граммы филамента
-- Время и граммы — из заголовка G-кода (паттерны OrcaSlicer; fallback: длина филамента × плотность × сечение)
-- Кэш по `(путь, размер)` — повторный Refresh не перескачивает G-коды
-
-**Удаление**
-- Массовое, последовательное, с отчётом о частичном успехе
-- Блокируется, пока принтер печатает
-
-**Язык**
-- Русский / английский, переключается кнопкой в шапке (выбор запоминается)
+**Works with both printer operating systems**: Creality OS (stock firmware, HTTP :80 + WS :9999 — protocol documented in [`docs/api-contract.md`](docs/api-contract.md)) and NebulaOS (Klipper + Moonraker, port 7125). The driver is detected automatically on connect.
 
 ---
 
-## Быстрый старт
+## Features
 
-1. Соберите приложение (ниже) или запустите dev-режим: `wails3 dev`.
-2. Введите IP принтера (например `192.168.3.166`) → **Подключить**.
-3. В шапке появится состояние (модель, занят ли принтер печатью) и память.
-4. В таблице — файлы: имя, размер, время печати, граммы.
-5. Отметьте файлы → **Удалить** (подтверждение) → отчёт о результате.
+**Connection**
+- Manual IP (remembered in `config.json`)
+- Creality OS (stock firmware) and NebulaOS (Klipper + Moonraker) — the driver is picked automatically
+
+**Storage**
+- Used / free / total for the 8 GB eMMC ("≈" estimates — the memory is shared with the firmware)
+- Used = sum of file sizes
+- System (firmware + system files) on a separate estimated line
+  (`systemBytes` in the config, default 512 MB; the printer never reports the real value)
+
+**Files**
+- Name, size, print time, filament in grams
+- Time and grams come from the G-code header (OrcaSlicer patterns; fallback: filament length × density × nozzle diameter)
+- Cache keyed by `(path, size)` — Refresh doesn't re-download G-codes
+
+**Deletion**
+- Batch, sequential, with a partial-success report
+- Blocked while the printer is printing
+
+**Language**
+- Russian / English, toggled in the header (the choice is remembered)
 
 ---
 
-## Авто-детект ОС
+## Quick start
 
-EnderSpace не спрашивает, какая ОС на принтере, — определяет её сам при подключении:
-
-1. Сначала зондируется **Creality OS**: `GET /info` (порт 80). Стоковая прошивка отвечает JSON с моделью — драйвер Creality выбран.
-2. Не вышло — зондируется **NebulaOS**: `GET /server/info` (порт 7125, Moonraker). На NebulaOS порт 80 отдаёт веб-интерфейс Mainsail, где `/info` отвечает 404, поэтому первый зонд падает быстро и подключение не «зависает».
-3. Выигравший драйвер обслуживает всю сессию. Если оба зонда провалились — ошибка подключения с указанием обеих причин.
-4. **Выбранный драйвер запоминается в конфиге** (рядом с IP). Следующее подключение к тому же принтеру зондирует его первым — вторую ОС опрашивает только если первая не ответила (например, после перепрошивки).
-
-Значит: прошьёте принтер в NebulaOS (или вернёте стоковую прошивку) — подключаетесь так же, по IP, без каких-либо настроек.
+1. Build the app (below) or start dev mode: `wails3 dev`.
+2. Enter the printer IP (e.g. `192.168.3.166`) → **Connect**.
+3. The header shows the status (model, whether the printer is printing) and storage.
+4. The table lists the files: name, size, print time, grams.
+5. Select files → **Delete** (confirmation) → result report.
 
 ---
 
-## Сборка
+## Automatic OS detection
 
-**Пререквизиты:** Go 1.26+, Node.js 18+, Wails v3 CLI, Windows 11 (сборка нативная, без WSL).
+EnderSpace never asks which OS the printer runs — it figures it out on connect:
+
+1. **Creality OS** is probed first: `GET /info` (port 80). The stock firmware answers with JSON including the model — the Creality driver is selected.
+2. If that fails, **NebulaOS** is probed: `GET /server/info` (port 7125, Moonraker). On NebulaOS, port 80 serves the Mainsail web interface, where `/info` returns 404, so the first probe fails fast and the connection never "hangs".
+3. The winning driver serves the whole session. If both probes fail — a connection error listing both reasons.
+4. **The chosen driver is remembered in the config** (next to the IP). The next connection to the same printer probes it first — the other OS is only queried if the first one doesn't answer (e.g. after a reflash).
+
+In other words: flash the printer to NebulaOS (or back to the stock firmware) — you connect the same way, by IP, with no settings at all.
+
+---
+
+## Building
+
+**Prerequisites:** Go 1.26+, Node.js 18+, Wails v3 CLI, Windows 11 (native build, no WSL).
 
 ```powershell
-# Wails v3 CLI (если ещё не установлен)
+# Wails v3 CLI (if not installed yet)
 go install github.com/wailsapp/wails/v3/cmd/wails3@latest
 ```
 
 ```bash
-# 1. Зависимости фронтенда (один раз)
+# 1. Frontend dependencies (once)
 cd frontend && npm install && cd ..
 
-# 2. Dev-режим: hot reload фронтенда (vite) + авто-пересборка Go
+# 2. Dev mode: frontend hot reload (vite) + Go auto-rebuild
 wails3 dev
 
-# 3. Продакшен-сборка текущей платформы
+# 3. Production build for the current platform
 wails3 build        # → build/bin/ender-space.exe
 ```
 
-**Обычный `go build`** (в CI, скриптах):
+**Plain `go build`** (in CI, scripts):
 
 ```bash
-cd frontend && npm run build && cd ..   # фронтенд эмбедится из frontend/dist
+cd frontend && npm run build && cd ..   # the frontend is embedded from frontend/dist
 go build .            # → ender-space.exe
 ```
 
-> `go build ./...` не работает: каталог `build/ios` — шаблон Wails, не компилируемый на Windows. Собирайте `.` (корневой пакет).
+> `go build ./...` doesn't work: the `build/ios` directory is a Wails template that doesn't compile on Windows. Build `.` (the root package) instead.
 
-**Тесты и качество** (нативно, Windows):
+**Tests and quality** (natively, on Windows):
 
 ```bash
-gofmt -l internal/ main.go     # должно быть пусто
+gofmt -l internal/ main.go     # must be empty
 go vet ./internal/...
 go test ./internal/... -count=1
 ```
 
-**После изменения публичных методов `App`** (`internal/app`) перегенерируйте TS-биндинги:
+**After changing the public methods of `App`** (`internal/app`), regenerate the TS bindings:
 
 ```bash
 wails3 generate bindings       # → frontend/bindings/ (DO NOT EDIT)
 ```
 
-Генератор сам вырезает `context.Context` из сигнатур — на фронтенде методы чистые: `Connect(ip)`, `ListFiles()`, `DeleteFiles(paths)`.
+The generator strips `context.Context` from signatures on its own — the frontend sees clean methods: `Connect(ip)`, `ListFiles()`, `DeleteFiles(paths)`.
 
 ---
 
-## Отладка
+## Debugging
 
-**Dev-режим** — основной рабочий цикл:
+**Dev mode** — the main workflow:
 
 ```bash
 wails3 dev
 ```
 
-- Фронтенд: vite dev server, hot reload.
-- Go: пересборка и рестарт по изменению `.go` (каталог `frontend/` в игноре — фронт идёт через vite).
+- Frontend: vite dev server, hot reload.
+- Go: rebuild and restart on `.go` changes (the `frontend/` directory is ignored — the frontend runs through vite).
 
-**Брейкпоинты в Go** — любой IDE с поддержкой Delve (IntelliJ IDEA + Go plugin, VS Code + Go extension):
+**Go breakpoints** — any IDE with Delve support (IntelliJ IDEA + Go plugin, VS Code + Go extension):
 
-- Запустите корневой пакет `.` в режиме отладки (нужен собранный `frontend/dist` — `go build .` / `wails3 build` его кладут в эмбед).
-- Или в терминале: `dlv debug .` (`go install github.com/go-delve/delve/cmd/dlv@latest`).
+- Run the root package `.` in debug mode (requires a built `frontend/dist` — `go build .` / `wails3 build` embed it).
+- Or from the terminal: `dlv debug .` (`go install github.com/go-delve/delve/cmd/dlv@latest`).
 
-**Диагностика протокола принтера** — без запуска приложения:
+**Printer protocol diagnostics** — without launching the app:
 
 ```bash
-go run ./tools/probe 192.168.3.166 [имя-файла.gcode]
+go run ./tools/probe 192.168.3.166 [file-name.gcode]
 ```
 
-Проходит все точки контракта Creality OS: `/info`, WS-список файлов, скачивание G-кода, превью. Полное описание — в [`docs/api-contract.md`](docs/api-contract.md).
+Walks through every Creality OS contract point: `/info`, the WS file list, G-code download, previews. Full details in [`docs/api-contract.md`](docs/api-contract.md).
 
-**Сетевые требования**
+**Network requirements**
 
-| Канал | Где | Для чего |
+| Channel | Where | For what |
 |---|---|---|
-| HTTP :80 | принтер (Creality OS) | `/info`, скачивание G-кодов и превью |
-| WebSocket :9999 | принтер (Creality OS) | список файлов, состояние, удаление |
-| HTTP :7125 | принтер (NebulaOS) | `/server/info`, файлы, превью, версия ОС |
-| WebSocket :7125 | принтер (NebulaOS) | состояние (`print_stats`), удаление (JSON-RPC) |
+| HTTP :80 | printer (Creality OS) | `/info`, G-code and preview download |
+| WebSocket :9999 | printer (Creality OS) | file list, status, deletion |
+| HTTP :7125 | printer (NebulaOS) | `/server/info`, files, previews, OS version |
+| WebSocket :7125 | printer (NebulaOS) | status (`print_stats`), deletion (JSON-RPC) |
 
 ---
 
-## Конфигурация
+## Configuration
 
-| Платформа | Каталог |
+| Platform | Location |
 |---|---|
 | Windows | `%APPDATA%\EnderSpace\config.json` |
 
-| Поле | Описание |
+| Field | Description |
 |---|---|
-| `lastIP` | IP последнего принтера (подстановка при запуске) |
-| `lastDriver` | Драйвер, которым подключился последний принтер (`creality`/`nebulaos`) — при повторном подключении к тому же IP он зондится первым |
-| `totalBytes` | Общая ёмкость eMMC; не задан → 8 GiB |
-| `systemBytes` | Оценка прошивки + системных файлов; не задан → 512 MiB |
+| `lastIP` | IP of the last printer (pre-filled on startup) |
+| `lastDriver` | Driver the last printer connected with (`creality`/`nebulaos`) — probed first on reconnect to the same IP |
+| `totalBytes` | Total eMMC capacity; unset → 8 GiB |
+| `systemBytes` | Estimated firmware + system files; unset → 512 MiB |
 
 ---
 
-## Структура проекта
+## Project structure
 
 ```
-main.go                  точка входа Wails: регистрирует *app.App
-internal/app/            сервисный слой (Connect/Storage/ListFiles/DeleteFiles)
-internal/printer/        интерфейс Printer + драйверы ОС: Creality (HTTP+WS :9999), NebulaOS (Moonraker :7125)
-internal/gcode/          парсер заголовка G-кода (время печати, граммы)
+main.go                  Wails entry point: registers *app.App
+internal/app/            service layer (Connect/Storage/ListFiles/DeleteFiles)
+internal/printer/        Printer interface + OS drivers: Creality (HTTP+WS :9999), NebulaOS (Moonraker :7125)
+internal/gcode/          G-code header parser (print time, grams)
 internal/config/         config.json
 frontend/                React 18 + TypeScript + Vite
-  bindings/              сгенерированные TS-биндинги (wails3 generate bindings)
-tools/probe/             диагностический CLI по контракту принтера
-docs/api-contract.md     контракт протокола (исследование живого принтера)
+  bindings/              generated TS bindings (wails3 generate bindings)
+tools/probe/             diagnostic CLI for the printer contract
+docs/api-contract.md     protocol contract (live printer research)
 ```
 
-Тесты — рядом с кодом (`*_test.go`); сетевые части покрыты мок-клиентами и httptest, живой принтер не нужен.
+Tests live next to the code (`*_test.go`); network parts are covered by mock clients and httptest — no live printer required.
 
 ---
 
 ## Tech Stack
 
-| Слой | Технология |
+| Layer | Technology |
 |---|---|
-| Нативное окно + RPC-мост | [Wails v3](https://v3.wails.io) |
-| Бэкенд | Go 1.26 |
-| WS-клиент | [gorilla/websocket](https://github.com/gorilla/websocket) |
+| Native window + RPC bridge | [Wails v3](https://v3.wails.io) |
+| Backend | Go 1.26 |
+| WS client | [gorilla/websocket](https://github.com/gorilla/websocket) |
 | UI | React 18 + TypeScript + Vite |
-| Локализация | `frontend/src/i18n/` (ru + en), `t(key)`, переключатель RU/EN в шапке |
+| Localization | `frontend/src/i18n/` (ru + en), `t(key)`, RU/EN toggle in the header |
 
 ---
 
-## Вклад
+## Contributing
 
-Pull requests приветствуются. Правила, которые легко нарушить:
+Pull requests are welcome. The rules that are easy to get wrong:
 
-1. **После изменения методов `App`** — `wails3 generate bindings` (файлы `frontend/bindings/` не править руками).
-2. **Все строки UI** — через `i18n/` (`t(key)`; новые ключи добавлять в `ru.ts` и `en.ts`), без хардкода.
-3. **Бэкенд без Wails**: сервисная логика живёт в `internal/` и тестируется без приложения; `main.go` остаётся тонким.
-4. Перед коммитом: `gofmt`, `go vet ./internal/...`, `go test ./internal/... -count=1`.
+1. **After changing `App` methods** — run `wails3 generate bindings` (never edit `frontend/bindings/` by hand).
+2. **All UI strings** go through `i18n/` (`t(key)`; new keys in both `ru.ts` and `en.ts`), no hardcoding.
+3. **Backend without Wails**: service logic lives in `internal/` and is tested without the app; `main.go` stays thin.
+4. Before committing: `gofmt`, `go vet ./internal/...`, `go test ./internal/... -count=1`.
