@@ -605,8 +605,14 @@ body {
 .files-table tbody tr.selected { background: rgba(255, 77, 77, 0.08); }
 .files-table tbody tr.selected:hover { background: rgba(255, 77, 77, 0.12); }
 
-/* Нижняя панель выбора: «Выбрано: N файлов · X МБ» + «Удалить выбранные». */
+/* Нижняя панель выбора: «Выбрано: N файлов · X МБ» + «Удалить выбранные».
+   Прижата к нижнему краю окна (sticky): действия доступны без прокрутки
+   до конца таблицы; при коротком списке остаётся на своём месте в потоке.
+   Blur как у .card — строки, ушедщие под панель, не читаются сквозь неё. */
 .footer-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -616,6 +622,8 @@ body {
     background: var(--glass);
     border: 1px solid var(--glass-border);
     border-radius: calc(var(--radius) + 3px);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
 }
 .footer-info { color: var(--muted); font-size: 13.5px; }
 
