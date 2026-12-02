@@ -32,6 +32,8 @@ right driver automatically on connect:
 
 No extra servers, a single self-contained Windows binary.
 
+![Connection screen](docs/screenshots/connect.png)
+
 ---
 
 ## Why EnderSpace?
@@ -72,6 +74,8 @@ The printer's web UI doesn't show print time or filament usage per file, and del
 
 **Language**
 - Russian / English, toggled in the header (the choice is remembered)
+
+![Files screen](docs/screenshots/files.png)
 
 ---
 
