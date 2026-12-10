@@ -42,4 +42,13 @@ func TestLiveClient(t *testing.T) {
 		t.Fatalf("ListFiles: %v", err)
 	}
 	t.Logf("ListFiles: %d файлов", len(files))
+
+	ms, ok, err := c.MeasureStorage(ctx)
+	if err != nil {
+		t.Fatalf("MeasureStorage: %v", err)
+	}
+	t.Logf("MeasureStorage: ok=%v free=%d total=%d", ok, ms.FreeBytes, ms.TotalBytes)
+	if ok && (ms.FreeBytes < 0 || ms.FreeBytes > ms.TotalBytes) {
+		t.Errorf("метрики не вменяемые: %+v", ms)
+	}
 }

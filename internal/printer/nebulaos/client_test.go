@@ -55,7 +55,7 @@ func newTestMoonraker(t *testing.T) *testMoonraker {
 			http.NotFound(w, r)
 			return
 		}
-		mk.json(w, `{"build":{"available":true,"nebulaos_version":"1.0.2","build_date":"2026-11-09"},"slot":"a"}`)
+		mk.json(w, `{"build":{"available":true,"nebulaos_version":"1.0.2","build_date":"2026-11-09"},"slot":"a","storage":{"free_bytes":4876820480,"total_bytes":6296469504}}`)
 	})
 	mux.HandleFunc("/server/files/list", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("root") != "gcodes" {
@@ -369,6 +369,25 @@ func TestLegacyRawFormat(t *testing.T) {
 		t.Fatalf("DownloadThumbnail: %v", err)
 	}
 	rc.Close()
+	if ms, ok, err := c.MeasureStorage(context.Background()); err != nil || !ok ||
+		ms.FreeBytes != 4876820480 {
+		t.Errorf("MeasureStorage legacy: ok=%v ms=%+v err=%v", ok, ms, err)
+	}
+}
+
+func TestMeasureStorage(t *testing.T) {
+	mk := newTestMoonraker(t)
+	c := mk.client()
+	ms, ok, err := c.MeasureStorage(context.Background())
+	if err != nil {
+		t.Fatalf("MeasureStorage: %v", err)
+	}
+	if !ok {
+		t.Fatal("ok = false, want true")
+	}
+	if ms.FreeBytes != 4876820480 || ms.TotalBytes != 6296469504 {
+		t.Errorf("ms = %+v, want free=4876820480 total=6296469504", ms)
+	}
 }
 
 // Полный цикл WatchStatus: снапшот (standby) → дельты printing/paused/complete.

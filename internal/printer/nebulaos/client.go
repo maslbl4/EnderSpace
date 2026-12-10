@@ -466,9 +466,22 @@ func mergeNotification(ps *printStats, raw any) {
 	ps.merge(obj.PrintStats)
 }
 
-// MeasureStorage — пока не сообщает метрики (реализация: /machine/nebulaos/info).
+// MeasureStorage — реальные метрики диска: /machine/nebulaos/info →
+// storage.free_bytes / storage.total_bytes (раздел данных /usr/data).
 func (c *Client) MeasureStorage(ctx context.Context) (printer.MeasuredStorage, bool, error) {
-	return printer.MeasuredStorage{}, false, nil
+	var ni struct {
+		Storage struct {
+			FreeBytes  int64 `json:"free_bytes"`
+			TotalBytes int64 `json:"total_bytes"`
+		} `json:"storage"`
+	}
+	if err := c.getJSON(ctx, "/machine/nebulaos/info", &ni); err != nil {
+		return printer.MeasuredStorage{}, false, err
+	}
+	return printer.MeasuredStorage{
+		FreeBytes:  ni.Storage.FreeBytes,
+		TotalBytes: ni.Storage.TotalBytes,
+	}, true, nil
 }
 
 func (c *Client) dial(ctx context.Context) (*websocket.Conn, error) {
