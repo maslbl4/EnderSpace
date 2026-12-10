@@ -466,6 +466,11 @@ func mergeNotification(ps *printStats, raw any) {
 	ps.merge(obj.PrintStats)
 }
 
+// MeasureStorage — пока не сообщает метрики (реализация: /machine/nebulaos/info).
+func (c *Client) MeasureStorage(ctx context.Context) (printer.MeasuredStorage, bool, error) {
+	return printer.MeasuredStorage{}, false, nil
+}
+
 func (c *Client) dial(ctx context.Context) (*websocket.Conn, error) {
 	conn, resp, err := c.dialer.DialContext(ctx, c.wsURL, nil)
 	if err != nil {

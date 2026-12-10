@@ -371,3 +371,9 @@ func parseFloat(s string) (float64, error) {
 	}
 	return v, nil
 }
+
+// MeasureStorage — стоковая прошивка df не отдаёт: слой приложения
+// использует оценки.
+func (c *Client) MeasureStorage(ctx context.Context) (printer.MeasuredStorage, bool, error) {
+	return printer.MeasuredStorage{}, false, nil
+}

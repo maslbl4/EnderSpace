@@ -35,11 +35,23 @@ type Printer interface {
 	// складывает снимки/дельты своего протокола в DeviceStatus и вызывает
 	// fn на каждое обновление. Возвращает при отмене ctx или обрыве связи.
 	WatchStatus(ctx context.Context, fn func(DeviceStatus)) error
+	// MeasureStorage — реальные метрики диска, если ОС принтера их
+	// сообщает (NebulaOS). ok=false — не сообщает (стоковая прошивка,
+	// эмулятор): слой приложения использует оценки.
+	MeasureStorage(ctx context.Context) (MeasuredStorage, bool, error)
 }
 
 // ErrNotFound — принтер ответил 404: ресурса точно нет (отличается от
 // сетевого сбоя, который стоит ретраить).
 var ErrNotFound = errors.New("http 404: resource not found")
+
+// MeasuredStorage — реальные метрики диска, которые сообщает ОС принтера
+// (NebulaOS: storage.free_bytes / storage.total_bytes из
+// /machine/nebulaos/info): свободное место и размер раздела данных.
+type MeasuredStorage struct {
+	FreeBytes  int64
+	TotalBytes int64
+}
 
 // Info — сведения о модели принтера (для Creality — GET /info).
 type Info struct {

@@ -210,6 +210,11 @@ func (e *Emulator) WatchStatus(ctx context.Context, fn func(printer.DeviceStatus
 	}
 }
 
+// MeasureStorage — у эмулятора нет диска (in-memory): метрик нет.
+func (e *Emulator) MeasureStorage(ctx context.Context) (printer.MeasuredStorage, bool, error) {
+	return printer.MeasuredStorage{}, false, nil
+}
+
 // status — снимок текущего состояния.
 func (e *Emulator) status() printer.DeviceStatus {
 	e.mu.Lock()

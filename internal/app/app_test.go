@@ -30,6 +30,9 @@ type mockPrinter struct {
 	deleted     []string
 	printed     []string                  // "path/name" → ушедшие printprt
 	statePush   chan printer.DeviceStatus // нормализованные статусы; WatchStatus пушит в наблюдателя
+	measured    printer.MeasuredStorage   // результат MeasureStorage
+	measuredOK  bool                      // ok в MeasureStorage
+	measureErr  error                     // ошибка MeasureStorage
 }
 
 func (m *mockPrinter) DriverName() string { return "mock" }
@@ -39,6 +42,15 @@ func (m *mockPrinter) Info(ctx context.Context) (printer.Info, error) {
 		return printer.Info{}, errors.New("mock: принтер не отвечает")
 	}
 	return printer.Info{MAC: "TEST", Model: "F005"}, nil
+}
+
+func (m *mockPrinter) MeasureStorage(ctx context.Context) (printer.MeasuredStorage, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.measureErr != nil {
+		return printer.MeasuredStorage{}, false, m.measureErr
+	}
+	return m.measured, m.measuredOK, nil
 }
 
 func (m *mockPrinter) ListFiles(ctx context.Context) ([]printer.File, error) {
@@ -735,6 +747,10 @@ func (c *countingDownloader) DownloadThumbnail(ctx context.Context, path, name s
 	}
 	return c.m.DownloadThumbnail(ctx, path, name)
 }
+func (c *countingDownloader) MeasureStorage(ctx context.Context) (printer.MeasuredStorage, bool, error) {
+	return c.m.MeasureStorage(ctx)
+}
+
 func (c *countingDownloader) WatchStatus(ctx context.Context, fn func(printer.DeviceStatus)) error {
 	return c.m.WatchStatus(ctx, fn)
 }

@@ -152,3 +152,11 @@ func (d *detectingPrinter) WatchStatus(ctx context.Context, fn func(printer.Devi
 	}
 	return c.WatchStatus(ctx, fn)
 }
+
+func (d *detectingPrinter) MeasureStorage(ctx context.Context) (printer.MeasuredStorage, bool, error) {
+	c, err := d.driver()
+	if err != nil {
+		return printer.MeasuredStorage{}, false, err
+	}
+	return c.MeasureStorage(ctx)
+}
