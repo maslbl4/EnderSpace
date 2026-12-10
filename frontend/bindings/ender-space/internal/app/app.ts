@@ -71,8 +71,10 @@ export function Status(): $CancellablePromise<printer$0.PrinterStatus> {
 }
 
 /**
- * Storage — ёмкость памяти: total и system из конфига (оценки «≈», принтер
- * df не отдаёт), used = сумма размеров G-кодов, free = total − used − system.
+ * Storage — ёмкость памяти. Если драйвер сообщил реальные метрики (NebulaOS
+ * отдаёт df) — Free с принтера, System = Total − Free − Used (выведенный
+ * остаток: ОС + данные принтера), Measured=true. Иначе — оценки: total и
+ * system из конфига, free = total − used − system («≈» в UI).
  */
 export function Storage(): $CancellablePromise<printer$0.Storage> {
     return $Call.ByID(2038372944);

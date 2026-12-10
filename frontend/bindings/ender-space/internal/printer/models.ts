@@ -72,7 +72,8 @@ export interface PrinterStatus {
 
 /**
  * Storage — ёмкость внутренней памяти. Total и System — оценки (константы
- * из конфига), т.к. у принтера нет df-эндпоинта.
+ * из конфига), т.к. у принтера нет df-эндпоинта; Measured — исключения,
+ * когда ОС (NebulaOS) сообщает реальные метрики.
  */
 export interface Storage {
     "Total": number;
@@ -83,12 +84,17 @@ export interface Storage {
     "Used": number;
 
     /**
-     * прошивка + системные файлы (оценка)
+     * прошивка + системные файлы (оценка; при Measured — выведенный остаток)
      */
     "System": number;
 
     /**
-     * Total − Used − System (оценка)
+     * Total − Used − System (оценка; при Measured — с принтера)
      */
     "Free": number;
+
+    /**
+     * Measured — Free и System от принтера, а не оценки: UI убирает «≈».
+     */
+    "Measured": boolean;
 }

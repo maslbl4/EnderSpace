@@ -1,7 +1,8 @@
 // Карточка внутренней памяти: прогресс-бар (модели + система) с тултипом
 // при наведении, легенда с буллетами и раскладка «Свободно / Всего».
-// Free и System — всегда оценки («≈»): принтер df не отдаёт, eMMC общая
-// с прошивкой.
+// Free и System — оценки («≈»), если принтер не сообщает реальные метрики
+// (Measured=false: стоковая прошивка df не отдаёт, eMMC общая с прошивкой);
+// Measured=true (NebulaOS) — значения с принтера, «≈» не ставится.
 import { useState } from 'react';
 import type { MouseEvent } from 'react';
 import { t, useI18n } from '../i18n';
@@ -18,6 +19,8 @@ export default function StorageCard({ storage }: { storage: Storage }) {
   const total = storage.Total > 0 ? storage.Total : 1;
   const filesPct = Math.min(100, Math.round((storage.Used / total) * 100));
   const systemPct = Math.min(100 - filesPct, Math.round((storage.System / total) * 100));
+  // «≈» — только для оценок; Measured — значения от принтера.
+  const approx = storage.Measured ? '' : '≈ ';
 
   // Тултип: по позиции курсора определяем сегмент шкалы.
   const onMeterMove = (e: MouseEvent<HTMLDivElement>) => {
@@ -27,9 +30,9 @@ export default function StorageCard({ storage }: { storage: Storage }) {
     if (pct < filesPct) {
       tip = { x: e.clientX, y: e.clientY, label: t('legendModels'), value: formatBytes(storage.Used) };
     } else if (pct < filesPct + systemPct) {
-      tip = { x: e.clientX, y: e.clientY, label: t('storageSystem'), value: `≈ ${formatBytes(storage.System)}` };
+      tip = { x: e.clientX, y: e.clientY, label: t('storageSystem'), value: `${approx}${formatBytes(storage.System)}` };
     } else {
-      tip = { x: e.clientX, y: e.clientY, label: t('storageFree'), value: `≈ ${formatBytes(storage.Free)}` };
+      tip = { x: e.clientX, y: e.clientY, label: t('storageFree'), value: `${approx}${formatBytes(storage.Free)}` };
     }
     setTip(tip);
   };
@@ -59,11 +62,11 @@ export default function StorageCard({ storage }: { storage: Storage }) {
         </span>
         <span className="legend-item">
           <span className="legend-dot legend-dot-system" aria-hidden />
-          {t('storageSystem')} ≈ {formatBytes(storage.System)}
+          {t('storageSystem')} {approx}{formatBytes(storage.System)}
         </span>
       </div>
       <p className="storage-line">
-        {t('storageFree')} ≈ {formatBytes(storage.Free)} · {t('storageTotal')}{' '}
+        {t('storageFree')} {approx}{formatBytes(storage.Free)} · {t('storageTotal')}{' '}
         {formatBytes(storage.Total)} ({t('storageEmmc')})
       </p>
     </section>
