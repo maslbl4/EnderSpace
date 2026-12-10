@@ -213,8 +213,10 @@ func (a *App) Status() printer.PrinterStatus {
 	return st
 }
 
-// Storage — ёмкость памяти: total и system из конфига (оценки «≈», принтер
-// df не отдаёт), used = сумма размеров G-кодов, free = total − used − system.
+// Storage — ёмкость памяти. Если драйвер сообщил реальные метрики (NebulaOS
+// отдаёт df) — Free с принтера, System = Total − Free − Used (выведенный
+// остаток: ОС + данные принтера), Measured=true. Иначе — оценки: total и
+// system из конфига, free = total − used − system («≈» в UI).
 func (a *App) Storage() (printer.Storage, error) {
 	client, ok := a.activeClient()
 	if !ok {
@@ -229,6 +231,14 @@ func (a *App) Storage() (printer.Storage, error) {
 		used += f.Size
 	}
 	total := a.cfg.Total()
+	if ms, measured, err := client.MeasureStorage(context.Background()); err == nil &&
+		measured && ms.TotalBytes > 0 && ms.FreeBytes <= total {
+		system := total - ms.FreeBytes - used
+		if system < 0 {
+			system = 0
+		}
+		return printer.Storage{Total: total, Used: used, System: system, Free: ms.FreeBytes, Measured: true}, nil
+	}
 	system := a.cfg.System()
 	free := total - used - system
 	if free < 0 {

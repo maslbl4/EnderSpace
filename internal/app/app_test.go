@@ -675,6 +675,92 @@ func TestStorageSumsSizes(t *testing.T) {
 	if st.Free != st.Total-300-st.System {
 		t.Errorf("Free = %d, want Total-Used-System = %d", st.Free, st.Total-300-st.System)
 	}
+	if st.Measured {
+		t.Error("Measured = true, want false (mock не измеряет)")
+	}
+}
+
+func TestStorageMeasured(t *testing.T) {
+	m := &mockPrinter{
+		files:      []printer.File{{Path: "/p", Name: "a.gcode", Size: 100}},
+		measured:   printer.MeasuredStorage{FreeBytes: 4876820480, TotalBytes: 6296469504},
+		measuredOK: true,
+	}
+	app := newTestApp(t, m)
+	app.connected = true
+	app.client = m
+
+	st, err := app.Storage()
+	if err != nil {
+		t.Fatalf("Storage: %v", err)
+	}
+	if !st.Measured {
+		t.Error("Measured = false, want true")
+	}
+	if st.Free != 4876820480 || st.Used != 100 {
+		t.Errorf("Free/Used = %d/%d, want 4876820480/100", st.Free, st.Used)
+	}
+	wantSystem := config.DefaultTotalBytes - 4876820480 - 100
+	if st.System != wantSystem {
+		t.Errorf("System = %d, want Total-Free-Used = %d", st.System, wantSystem)
+	}
+}
+
+func TestStorageMeasuredZeroFree(t *testing.T) {
+	m := &mockPrinter{
+		files:      []printer.File{{Path: "/p", Name: "a.gcode", Size: 100}},
+		measured:   printer.MeasuredStorage{FreeBytes: 0, TotalBytes: 6296469504},
+		measuredOK: true,
+	}
+	app := newTestApp(t, m)
+	app.connected = true
+	app.client = m
+
+	st, err := app.Storage()
+	if err != nil {
+		t.Fatalf("Storage: %v", err)
+	}
+	if !st.Measured || st.Free != 0 {
+		t.Errorf("Measured/Free = %v/%d, want true/0 (диск полон)", st.Measured, st.Free)
+	}
+}
+
+func TestStorageMeasuredFallback(t *testing.T) {
+	mkCase := func(set func(m *mockPrinter)) (printer.Storage, error) {
+		m := &mockPrinter{
+			files:      []printer.File{{Path: "/p", Name: "a.gcode", Size: 300}},
+			measured:   printer.MeasuredStorage{FreeBytes: 4876820480, TotalBytes: 6296469504},
+			measuredOK: true,
+		}
+		set(m)
+		app := newTestApp(t, m)
+		app.connected = true
+		app.client = m
+		return app.Storage()
+	}
+	wantEstimate := func(name string, st printer.Storage, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: Storage: %v", name, err)
+		}
+		if st.Measured {
+			t.Errorf("%s: Measured = true, want false (оценки)", name)
+		}
+		if st.Free != config.DefaultTotalBytes-300-config.DefaultSystemBytes {
+			t.Errorf("%s: Free = %d, want оценка Total-Used-System", name, st.Free)
+		}
+	}
+	// Эндпоинт недоступен (сеть/404) — оценки, без ошибки.
+	st, err := mkCase(func(m *mockPrinter) { m.measureErr = errors.New("mock: down") })
+	wantEstimate("error", st, err)
+	// Старый NebulaOS без поля storage — TotalBytes=0.
+	st, err = mkCase(func(m *mockPrinter) { m.measured = printer.MeasuredStorage{} })
+	wantEstimate("zeroTotal", st, err)
+	// Конфиг totalBytes меньше измеренного free.
+	st, err = mkCase(func(m *mockPrinter) {
+		m.measured = printer.MeasuredStorage{FreeBytes: 9000000000, TotalBytes: 6296469504}
+	})
+	wantEstimate("freeExceedsTotal", st, err)
 }
 
 func TestListFilesCachesGcodeInfo(t *testing.T) {

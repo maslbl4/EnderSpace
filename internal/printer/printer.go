@@ -86,12 +86,15 @@ type FileMeta struct {
 }
 
 // Storage — ёмкость внутренней памяти. Total и System — оценки (константы
-// из конфига), т.к. у принтера нет df-эндпоинта.
+// из конфига), т.к. у принтера нет df-эндпоинта; Measured — исключения,
+// когда ОС (NebulaOS) сообщает реальные метрики.
 type Storage struct {
 	Total  int64
 	Used   int64 // пользовательские G-коды
-	System int64 // прошивка + системные файлы (оценка)
-	Free   int64 // Total − Used − System (оценка)
+	System int64 // прошивка + системные файлы (оценка; при Measured — выведенный остаток)
+	Free   int64 // Total − Used − System (оценка; при Measured — с принтера)
+	// Measured — Free и System от принтера, а не оценки: UI убирает «≈».
+	Measured bool
 }
 
 // PrinterStatus — текущее состояние подключения.
