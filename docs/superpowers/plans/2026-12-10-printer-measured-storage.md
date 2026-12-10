@@ -336,13 +336,21 @@ func TestStorageMeasuredFallback(t *testing.T) {
 		}
 	}
 	// Эндпоинт недоступен (сеть/404) — оценки, без ошибки.
-	wantEstimate("error", mkCase(func(m *mockPrinter) { m.measureErr = errors.New("mock: down") }))
+	st, err := mkCase(func(m *mockPrinter) { m.measureErr = errors.New("mock: down") })
+	wantEstimate("error", st, err)
 	// Старый NebulaOS без поля storage — TotalBytes=0.
-	wantEstimate("zeroTotal", mkCase(func(m *mockPrinter) { m.measured = printer.MeasuredStorage{} }))
+	st, err = mkCase(func(m *mockPrinter) { m.measured = printer.MeasuredStorage{} })
+	wantEstimate("zeroTotal", st, err)
 	// Конфиг totalBytes меньше измеренного free.
-	wantEstimate("freeExceedsTotal", mkCase(func(m *mockPrinter) {
+	st, err = mkCase(func(m *mockPrinter) {
 		m.measured = printer.MeasuredStorage{FreeBytes: 9000000000, TotalBytes: 6296469504}
-	}))
+	})
+	wantEstimate("freeExceedsTotal", st, err)
+	// Отрицательное free (битые/чужие метрики) — тоже фолбэк, не минус в UI.
+	st, err = mkCase(func(m *mockPrinter) {
+		m.measured = printer.MeasuredStorage{FreeBytes: -5, TotalBytes: 6296469504}
+	})
+	wantEstimate("negativeFree", st, err)
 }
 ```
 
@@ -366,7 +374,7 @@ Expected: FAIL — `Measured=false` / Free по старой формуле.
 ```go
 	total := a.cfg.Total()
 	if ms, measured, err := client.MeasureStorage(context.Background()); err == nil &&
-		measured && ms.TotalBytes > 0 && ms.FreeBytes <= total {
+		measured && ms.TotalBytes > 0 && ms.FreeBytes >= 0 && ms.FreeBytes <= total {
 		system := total - ms.FreeBytes - used
 		if system < 0 {
 			system = 0
