@@ -232,7 +232,7 @@ func (a *App) Storage() (printer.Storage, error) {
 	}
 	total := a.cfg.Total()
 	if ms, measured, err := client.MeasureStorage(context.Background()); err == nil &&
-		measured && ms.TotalBytes > 0 && ms.FreeBytes <= total {
+		measured && ms.TotalBytes > 0 && ms.FreeBytes >= 0 && ms.FreeBytes <= total {
 		system := total - ms.FreeBytes - used
 		if system < 0 {
 			system = 0

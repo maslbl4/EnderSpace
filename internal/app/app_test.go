@@ -761,6 +761,11 @@ func TestStorageMeasuredFallback(t *testing.T) {
 		m.measured = printer.MeasuredStorage{FreeBytes: 9000000000, TotalBytes: 6296469504}
 	})
 	wantEstimate("freeExceedsTotal", st, err)
+	// Отрицательное free (битые/чужие метрики) — тоже фолбэк, не минус в UI.
+	st, err = mkCase(func(m *mockPrinter) {
+		m.measured = printer.MeasuredStorage{FreeBytes: -5, TotalBytes: 6296469504}
+	})
+	wantEstimate("negativeFree", st, err)
 }
 
 func TestListFilesCachesGcodeInfo(t *testing.T) {
