@@ -35,33 +35,37 @@ type testMoonraker struct {
 	deleteErr string
 	// nebulaosInfo404 — /machine/nebulaos/info отвечает 404 (тест фолбэка).
 	nebulaosInfo404 bool
+	// wrap — новый формат ответов moonraker (NebulaOS 1.0.5+, v0.10): HTTP-
+	// ответы заворачиваются в {"result": ...}. По умолчанию true (реальный
+	// принтер); false — старая moonraker (значение напрямую).
+	wrap bool
 }
 
 func newTestMoonraker(t *testing.T) *testMoonraker {
 	t.Helper()
-	mk := &testMoonraker{}
+	mk := &testMoonraker{wrap: true}
 	up := websocket.Upgrader{}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/server/info", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"hostname":"nebulaos-32f7","klipper_version":"v0.13.1","version":"v0.9.3"}`))
+		mk.json(w, `{"hostname":"nebulaos-32f7","klipper_version":"v0.13.1","version":"v0.9.3"}`)
 	})
 	mux.HandleFunc("/machine/nebulaos/info", func(w http.ResponseWriter, r *http.Request) {
 		if mk.nebulaosInfo404 {
 			http.NotFound(w, r)
 			return
 		}
-		_, _ = w.Write([]byte(`{"build":{"available":true,"nebulaos_version":"1.0.2","build_date":"2026-11-09"},"slot":"a"}`))
+		mk.json(w, `{"build":{"available":true,"nebulaos_version":"1.0.2","build_date":"2026-11-09"},"slot":"a"}`)
 	})
 	mux.HandleFunc("/server/files/list", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("root") != "gcodes" {
 			http.Error(w, "root", http.StatusBadRequest)
 			return
 		}
-		_, _ = w.Write([]byte(`[
+		mk.json(w, `[
 			{"path":"a.gcode","modified":1794988291.5,"size":123,"permissions":"rw"},
 			{"path":"sub/b.gcode","modified":1794985347,"size":456,"permissions":"rw"}
-		]`))
+		]`)
 	})
 	mux.HandleFunc("/printer/print/start", func(w http.ResponseWriter, r *http.Request) {
 		f := r.URL.Query().Get("filename")
@@ -88,16 +92,16 @@ func newTestMoonraker(t *testing.T) *testMoonraker {
 		f := r.URL.Query().Get("filename")
 		switch f {
 		case "a.gcode":
-			_, _ = w.Write([]byte(`[
+			mk.json(w, `[
 				{"width":32,"height":32,"thumbnail_path":".thumbs/a-32x32.png"},
 				{"width":300,"height":300,"thumbnail_path":".thumbs/a-300x300.png"}
-			]`))
+			]`)
 		case "notfound.gcode":
-			_, _ = w.Write([]byte(`[
+			mk.json(w, `[
 				{"width":300,"height":300,"thumbnail_path":".thumbs/gone.png"}
-			]`))
+			]`)
 		default:
-			_, _ = w.Write([]byte(`[]`))
+			mk.json(w, `[]`)
 		}
 	})
 
@@ -191,6 +195,16 @@ func (mk *testMoonraker) client() *Client {
 	base := mk.srv.URL
 	ws := "ws" + strings.TrimPrefix(base, "http") + "/websocket"
 	return NewForTest(base, ws)
+}
+
+// json — пишет JSON-фикстуру в текущем формате: с обёрткой {"result": ...}
+// (новая moonraker) или напрямую (старая).
+func (mk *testMoonraker) json(w http.ResponseWriter, raw string) {
+	if mk.wrap {
+		_, _ = w.Write([]byte(`{"result":` + raw + `}`))
+		return
+	}
+	_, _ = w.Write([]byte(raw))
 }
 
 // mustObj превращает []byte в map для вставки в params-массив уведомления.
@@ -328,6 +342,33 @@ func TestDownloadThumbnail(t *testing.T) {
 	if _, err := c.DownloadThumbnail(context.Background(), "gcodes", "notfound.gcode"); !errors.Is(err, printer.ErrNotFound) {
 		t.Errorf("DownloadThumbnail 404-файл: err = %v, want ErrNotFound", err)
 	}
+}
+
+// Старый формат ответов moonraker (до NebulaOS 1.0.5): без обёртки
+// {"result": ...} — драйвер понимает и его.
+func TestLegacyRawFormat(t *testing.T) {
+	mk := newTestMoonraker(t)
+	mk.wrap = false
+	c := mk.client()
+
+	if _, err := c.Info(context.Background()); err != nil {
+		t.Fatalf("Info: %v", err)
+	}
+	if c.firmware != "1.0.2" {
+		t.Errorf("firmware = %q, want 1.0.2 (nebulaos_version)", c.firmware)
+	}
+	files, err := c.ListFiles(context.Background())
+	if err != nil {
+		t.Fatalf("ListFiles: %v", err)
+	}
+	if len(files) != 2 {
+		t.Fatalf("файлов = %d, want 2", len(files))
+	}
+	rc, err := c.DownloadThumbnail(context.Background(), "gcodes", "a.gcode")
+	if err != nil {
+		t.Fatalf("DownloadThumbnail: %v", err)
+	}
+	rc.Close()
 }
 
 // Полный цикл WatchStatus: снапшот (standby) → дельты printing/paused/complete.

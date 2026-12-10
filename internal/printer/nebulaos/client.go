@@ -8,9 +8,14 @@
 // Контракт Moonraker: moonraker.readthedocs.io. Версия NebulaOS берётся из
 // расширения /machine/nebulaos/info (build.nebulaos_version) с фолбэком на
 // klipper_version из /server/info.
+//
+// Формат HTTP-ответов зависит от версии moonraker: NebulaOS 1.0.5+
+// (moonraker v0.10) заворачивает значение в {"result": ...}, старые сборки
+// отвечают напрямую; getJSON принимает оба формата (unwrapResult).
 package nebulaos
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -243,6 +248,9 @@ func escPath(p string) string {
 	return strings.Join(parts, "/")
 }
 
+// getJSON — GET + декодирование JSON. Новая moonraker (NebulaOS 1.0.5+,
+// v0.10) заворачивает HTTP-ответ в {"result": ...}, старые сборки отвечают
+// значением напрямую — принимаются оба формата (см. unwrapResult).
 func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
@@ -256,10 +264,31 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("GET %s: HTTP %d", path, resp.StatusCode)
 	}
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("GET %s: %w", path, err)
+	}
+	if err := json.Unmarshal(unwrapResult(body), out); err != nil {
 		return fmt.Errorf("GET %s: ответ не JSON: %w", path, err)
 	}
 	return nil
+}
+
+// unwrapResult — если ответ — объект с непустым полем "result" (обёртка
+// новой moonraker), возвращает содержимое поля; иначе — ответ как есть
+// (старый формат значений напрямую).
+func unwrapResult(body []byte) []byte {
+	trim := bytes.TrimLeft(body, " \t\r\n")
+	if len(trim) == 0 || trim[0] != '{' {
+		return body
+	}
+	var wrapped struct {
+		Result json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal(trim, &wrapped); err != nil || len(wrapped.Result) == 0 {
+		return body
+	}
+	return wrapped.Result
 }
 
 // ---- WebSocket / JSON-RPC ----
